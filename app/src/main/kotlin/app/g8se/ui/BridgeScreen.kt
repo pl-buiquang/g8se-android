@@ -92,6 +92,7 @@ fun BridgeScreen(
     var selected by rememberSaveable { mutableStateOf(Tab.CONTROLLER) }
     var choosing by remember { mutableStateOf(false) }
     var dimmed by remember { mutableStateOf(false) }
+    val battery = rememberBattery()
     val playable = state.host is HostStatus.Connected && state.controller == ControllerStatus.Ready
     LaunchedEffect(playable) {
         if (!playable) dimmed = false
@@ -99,13 +100,13 @@ fun BridgeScreen(
     val view = LocalView.current
     LaunchedEffect(playable) { view.keepScreenOn = playable }
     if (dimmed && playable) {
-        DimScreen(actions.setDimmed) { dimmed = false }
+        DimScreen(battery, actions.setDimmed) { dimmed = false }
         return@BridgeTheme
     }
     val tab = if (selected == Tab.DEBUG && !debug) Tab.CONTROLLER else selected
 
     val connection: @Composable (Modifier) -> Unit = { modifier ->
-        ConnectionPanel(state, allowed, debug, { debug = it }, { choosing = true }, { dimmed = true }, bridge, actions, modifier)
+        ConnectionPanel(state, battery, allowed, debug, { debug = it }, { choosing = true }, { dimmed = true }, bridge, actions, modifier)
     }
     val details: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier, Arrangement.spacedBy(12.dp)) {
@@ -147,6 +148,7 @@ fun BridgeScreen(
 @Composable
 private fun ConnectionPanel(
     state: BridgeState,
+    battery: Battery?,
     allowed: Boolean,
     debug: Boolean,
     onDebugChange: (Boolean) -> Unit,
@@ -158,7 +160,21 @@ private fun ConnectionPanel(
 ) {
     Column(modifier, Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("G8 SE Bridge", Modifier.weight(1f), color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "G8 SE Bridge",
+                Modifier.weight(1f),
+                color = Palette.text,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            if (battery != null) {
+                BatteryLabel(
+                    battery,
+                    if (battery.low) Palette.warning else Palette.muted,
+                    Modifier.padding(end = 12.dp),
+                )
+            }
             Row(
                 Modifier
                     .clip(RoundedCornerShape(12.dp))
