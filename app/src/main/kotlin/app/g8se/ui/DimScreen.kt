@@ -72,10 +72,10 @@ fun DimScreen(
                     painterResource(R.drawable.ic_gamepad),
                     contentDescription = "Controller on",
                     modifier = Modifier.size(28.dp),
-                    tint = Palette.sky.copy(alpha = 0.35f),
+                    tint = Palette.sky.copy(alpha = 0.9f),
                 )
                 if (battery != null) {
-                    BatteryLabel(battery, (if (battery.low) Palette.warning else Palette.sky).copy(alpha = 0.35f))
+                    BatteryLabel(battery, (if (battery.low) Palette.warning else Palette.sky).copy(alpha = 0.9f))
                 }
             }
         }
