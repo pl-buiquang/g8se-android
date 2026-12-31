@@ -14,6 +14,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,6 +92,7 @@ class Bridge(
     @Volatile
     private var testButtons = 0
     private var requested: BluetoothDevice? = null
+    private val mainThread = Handler(Looper.getMainLooper())
     private var proxyRequested = false
 
     @Volatile
@@ -251,8 +254,13 @@ class Bridge(
                 GamepadReport.descriptor,
             )
         if (!proxy.registerApp(sdp, null, null, context.mainExecutor, hidCallback)) {
-            log.warning("Gamepad registration refused")
+            mainThread.postDelayed(::warnIfNotRegistered, REGISTRATION_GRACE_MS)
         }
+    }
+
+    private fun warnIfNotRegistered() {
+        val current = mutableState.value
+        if (current.visible && !current.registered) log.warning("Gamepad registration refused")
     }
 
     private fun onHostChanged(
@@ -364,6 +372,7 @@ class Bridge(
 
     private companion object {
         const val LAST_HOST = "last-host"
+        const val REGISTRATION_GRACE_MS = 3000L
     }
 }
 

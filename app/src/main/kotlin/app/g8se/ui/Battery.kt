@@ -67,9 +67,10 @@ fun BatteryLabel(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val text = if (battery.charging) "${battery.percent}% ⚡" else "${battery.percent}%"
+    val text = "${battery.percent}%"
+    val description = if (battery.charging) "Phone battery $text, charging" else "Phone battery $text"
     Row(
-        modifier.clearAndSetSemantics { contentDescription = "Phone battery $text" },
+        modifier.clearAndSetSemantics { contentDescription = description },
         Arrangement.spacedBy(6.dp),
         Alignment.CenterVertically,
     ) {

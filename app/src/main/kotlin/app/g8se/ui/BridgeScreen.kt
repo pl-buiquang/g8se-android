@@ -164,15 +164,19 @@ private fun ConnectionPanel(
                 "G8 SE Bridge",
                 Modifier.weight(1f),
                 color = Palette.text,
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
             if (battery != null) {
                 BatteryLabel(
                     battery,
-                    if (battery.low) Palette.warning else Palette.muted,
-                    Modifier.padding(end = 12.dp),
+                    when {
+                        battery.low -> Palette.warning
+                        battery.charging -> Palette.good
+                        else -> Palette.muted
+                    },
+                    Modifier.padding(end = 8.dp),
                 )
             }
             Row(
