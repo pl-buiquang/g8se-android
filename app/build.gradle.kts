@@ -15,6 +15,27 @@ android {
         versionName = "1.0.0"
     }
 
+    val releaseKeystore = providers.environmentVariable("G8SE_KEYSTORE_FILE").orNull
+    if (releaseKeystore != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("G8SE_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("G8SE_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("G8SE_KEYSTORE_PASSWORD").get()
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
     buildFeatures {
         compose = true
     }

@@ -48,7 +48,9 @@ Tested with a Galaxy S25 on Android 17, connected to Linux and Windows. Other ph
 
 ## Install
 
-There is no prebuilt APK yet. With JDK 17, the Android SDK, and USB or wireless debugging enabled on the phone:
+Download the APK from the [latest release](https://github.com/pl-buiquang/g8se-android/releases/latest) and open it on the phone. Android asks you to allow installing apps from your browser or file manager.
+
+To build it yourself, you need JDK 17, the Android SDK, and USB or wireless debugging enabled on the phone:
 
 ```
 ./gradlew :app:installDebug
