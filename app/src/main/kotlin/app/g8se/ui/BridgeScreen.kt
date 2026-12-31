@@ -70,6 +70,7 @@ class BridgeActions(
     val openPermissions: () -> Unit,
     val shareLog: () -> Unit,
     val setDimmed: (Boolean) -> Unit,
+    val useOnPhone: () -> Unit,
 )
 
 private enum class Tab(
@@ -191,6 +192,9 @@ private fun ConnectionPanel(
             Hint("${host.name} opened this connection, which can make it slow. If buttons lag, disconnect the phone on that device, then connect from here.")
         }
         ConnectionButtons(state, allowed, onChoose, onDim, bridge, actions)
+        if (state.controller == ControllerStatus.Ready) {
+            GlassButton("Use on this phone", Modifier.fillMaxWidth(), onClick = actions.useOnPhone)
+        }
     }
 }
 

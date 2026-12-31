@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
                 },
                 shareLog = ::shareLog,
                 setDimmed = ::setDimmed,
+                useOnPhone = { BridgeService.stop(this) },
             )
         setContent { BridgeScreen(bridge, allowed, actions) }
         if (!permissionsGranted() || checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED) permissionRequest.launch(permissions + POST_NOTIFICATIONS)

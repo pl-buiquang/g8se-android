@@ -11,6 +11,7 @@ class UsbGamepad(
     private val manager: UsbManager,
     private val onReport: (id: Int, payload: ByteArray) -> Unit,
     private val onClosed: () -> Unit,
+    private val onReleased: (released: Boolean) -> Unit,
 ) {
     private class Session {
         @Volatile
@@ -54,8 +55,11 @@ class UsbGamepad(
                 onReport(id, ByteArray(buffer.remaining()).also(buffer::get))
             }
             request.close()
+            val released = connection.releaseInterface(gamepad)
             connection.close()
-            if (current.active) {
+            if (!current.active) {
+                onReleased(released)
+            } else {
                 session = null
                 onClosed()
             }

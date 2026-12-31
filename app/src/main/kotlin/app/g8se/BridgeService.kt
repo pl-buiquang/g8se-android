@@ -51,7 +51,7 @@ class BridgeService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        if (intent?.action == ACTION_STOP) quit("Stopped from the notification")
+        if (intent?.action == ACTION_STOP) quit("Stopped by the user")
         return START_NOT_STICKY
     }
 
@@ -127,6 +127,10 @@ class BridgeService : Service() {
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, BridgeService::class.java))
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, BridgeService::class.java).setAction(ACTION_STOP))
         }
     }
 }

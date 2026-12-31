@@ -98,7 +98,7 @@ class Bridge(
     private var lastButtons = 0
 
     private val pump = ReportPump(::sendToHost)
-    private val controller = UsbGamepad(usbManager, ::onUsbReport, ::onControllerClosed)
+    private val controller = UsbGamepad(usbManager, ::onUsbReport, ::onControllerClosed, ::onControllerReleased)
 
     private val usbReceiver =
         object : BroadcastReceiver() {
@@ -352,6 +352,14 @@ class Bridge(
     private fun onControllerClosed() {
         submit(GamepadReport.of())
         setController(ControllerStatus.Absent)
+    }
+
+    private fun onControllerReleased(released: Boolean) {
+        if (released) {
+            log.info("Controller given back to the phone")
+        } else {
+            log.warning("Giving the controller back failed: unplug it and plug it back in")
+        }
     }
 
     private companion object {
