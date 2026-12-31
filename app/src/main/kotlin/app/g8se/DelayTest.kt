@@ -12,7 +12,10 @@ object DelayTest {
     private const val STREAM_REPORTS = 1250
     private const val STREAM_PERIOD_NS = 8_000_000L
 
-    fun run(send: (ByteArray) -> Boolean) {
+    fun run(
+        onDone: () -> Unit,
+        send: (ByteArray) -> Boolean,
+    ) {
         thread(name = "delay-test") {
             repeat(PRESSES) { index ->
                 timed("press", index, send, GamepadReport.of(buttons = (index + 1) % 2))
@@ -24,7 +27,7 @@ object DelayTest {
                 timed("stream", index, send, GamepadReport.of(x = index % 256))
             }
             send(GamepadReport.of())
-            Log.i("g8sedelay", "done")
+            onDone()
         }
     }
 

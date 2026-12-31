@@ -17,6 +17,13 @@ class GamepadReportTest {
     }
 
     @Test
+    fun addedButtonsKeepTheControllerInput() {
+        val payload = bytes(0x10, 0x80, 0x80, 0x80, 0x02, 0x40, 0x04, 0xFF, 0)
+        assertContentEquals(bytes(0x10, 0x80, 0x80, 0x80, 0x02, 0x41, 0x04, 0xFF, 0), GamepadReport.withButtons(payload, GamepadReport.BUTTON_A))
+        assertContentEquals(payload, GamepadReport.withButtons(payload, 0))
+    }
+
+    @Test
     fun reportSizeMatchesDescriptor() {
         assertEquals(127, GamepadReport.descriptor.size)
         assertEquals(inputBits(GamepadReport.ID), GamepadReport.of().size * 8)

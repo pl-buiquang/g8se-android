@@ -4,59 +4,57 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ReportPumpTest {
-    private val sent = mutableListOf<Pair<Int, List<Byte>>>()
+    private val sent = mutableListOf<List<Byte>>()
     private var accepts = true
     private val pump =
-        ReportPump { id, payload ->
-            if (accepts) sent += id to payload.toList()
+        ReportPump { payload ->
+            if (accepts) sent += payload.toList()
             accepts
         }
-    private val neutral = GamepadReport.ID to GamepadReport.of().toList()
+    private val neutral = GamepadReport.of().toList()
     private val pressed = GamepadReport.of(GamepadReport.BUTTON_A)
 
     @Test
     fun nothingIsSentWithoutAHost() {
-        pump.submit(GamepadReport.ID, pressed)
-        pump.sendChanges()
+        pump.submit(pressed)
+        pump.sendPending()
         assertEquals(emptyList(), sent)
     }
 
     @Test
     fun connectingSendsTheCurrentState() {
         pump.setConnected(true)
-        pump.sendChanges()
+        pump.sendPending()
         assertEquals(listOf(neutral), sent)
+    }
+
+    @Test
+    fun reconnectingSendsTheCurrentStateAgain() {
+        pump.setConnected(true)
+        pump.sendPending()
+        pump.setConnected(false)
+        pump.setConnected(true)
+        pump.sendPending()
+        assertEquals(listOf(neutral, neutral), sent)
     }
 
     @Test
     fun unchangedReportsAreSentOnce() {
         pump.setConnected(true)
         repeat(3) {
-            pump.submit(GamepadReport.ID, pressed.copyOf())
-            pump.sendChanges()
+            pump.submit(pressed.copyOf())
+            pump.sendPending()
         }
-        assertEquals(listOf(GamepadReport.ID to pressed.toList()), sent)
+        assertEquals(listOf(pressed.toList()), sent)
     }
 
     @Test
     fun refusedReportIsRetried() {
         pump.setConnected(true)
         accepts = false
-        pump.sendChanges()
+        pump.sendPending()
         accepts = true
-        pump.sendChanges()
+        pump.sendPending()
         assertEquals(listOf(neutral), sent)
-    }
-
-    @Test
-    fun releaseAllReleasesButtonsAndMediaKeys() {
-        pump.setConnected(true)
-        pump.submit(GamepadReport.ID, pressed)
-        pump.submit(GamepadReport.CONSUMER_ID, byteArrayOf(1))
-        pump.sendChanges()
-        sent.clear()
-        pump.releaseAll()
-        pump.sendChanges()
-        assertEquals(listOf(neutral, GamepadReport.CONSUMER_ID to listOf<Byte>(0)), sent)
     }
 }

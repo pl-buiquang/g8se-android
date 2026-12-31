@@ -2,10 +2,10 @@ package app.g8se
 
 import kotlin.concurrent.thread
 
-class ReportPump(private val send: (id: Int, payload: ByteArray) -> Boolean) {
+class ReportPump(private val send: (ByteArray) -> Boolean) {
     private val lock = Object()
-    private val latest = sortedMapOf(GamepadReport.ID to GamepadReport.of())
-    private val sent = mutableMapOf<Int, ByteArray>()
+    private var latest = GamepadReport.of()
+    private var sent: ByteArray? = null
     private var connected = false
     private var worker: Thread? = null
 
@@ -15,9 +15,9 @@ class ReportPump(private val send: (id: Int, payload: ByteArray) -> Boolean) {
                 try {
                     while (true) {
                         synchronized(lock) {
-                            while (pending().isEmpty()) lock.wait()
+                            while (pending() == null) lock.wait()
                         }
-                        sendChanges()
+                        sendPending()
                         Thread.sleep(SEND_PERIOD_MS)
                     }
                 } catch (_: InterruptedException) {
@@ -32,35 +32,26 @@ class ReportPump(private val send: (id: Int, payload: ByteArray) -> Boolean) {
     fun setConnected(value: Boolean) =
         synchronized(lock) {
             connected = value
-            sent.clear()
+            sent = null
             lock.notifyAll()
         }
 
-    fun submit(
-        id: Int,
-        payload: ByteArray,
-    ) = synchronized(lock) {
-        latest[id] = payload
-        lock.notifyAll()
-    }
+    fun submit(payload: ByteArray) =
+        synchronized(lock) {
+            latest = payload
+            lock.notifyAll()
+        }
 
-    fun releaseAll() {
-        submit(GamepadReport.ID, GamepadReport.of())
-        submit(GamepadReport.CONSUMER_ID, byteArrayOf(0))
-    }
+    fun current(): ByteArray = synchronized(lock) { latest }
 
-    fun current(id: Int): ByteArray? = synchronized(lock) { latest[id] }
-
-    internal fun sendChanges() {
-        val changes = synchronized(lock) { pending() }
-        for ((id, payload) in changes) {
-            if (!send(id, payload)) return
-            synchronized(lock) { sent[id] = payload }
+    internal fun sendPending() {
+        val payload = synchronized(lock) { pending() } ?: return
+        if (send(payload)) {
+            synchronized(lock) { sent = payload }
         }
     }
 
-    private fun pending(): Map<Int, ByteArray> =
-        if (connected) latest.filter { (id, payload) -> !payload.contentEquals(sent[id]) } else emptyMap()
+    private fun pending(): ByteArray? = latest.takeIf { connected && !it.contentEquals(sent) }
 
     private companion object {
         const val SEND_PERIOD_MS = 8L

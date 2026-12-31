@@ -2,9 +2,8 @@ package app.g8se
 
 object GamepadReport {
     const val ID = 1
-    const val CONSUMER_ID = 3
+    const val MEDIA_KEYS_ID = 3
     const val SIZE = 9
-    const val CONSUMER_SIZE = 1
     const val BUTTON_A = 0x0001
 
     val descriptor: ByteArray =
@@ -28,6 +27,15 @@ object GamepadReport {
             0,
             0,
         )
+
+    fun withButtons(
+        payload: ByteArray,
+        buttons: Int,
+    ): ByteArray =
+        payload.copyOf().also {
+            it[5] = (it[5].toInt() or buttons).toByte()
+            it[6] = (it[6].toInt() or (buttons shr 8)).toByte()
+        }
 
     private const val CENTER = 0x80.toByte()
     private const val HAT_NEUTRAL: Byte = 0x0F
