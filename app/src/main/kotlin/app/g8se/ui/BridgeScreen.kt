@@ -203,14 +203,7 @@ private fun ConnectionPanel(
             ControllerRow(state.controller)
             HostRow(state, allowed)
         }
-        val host = state.host
-        if (host is HostStatus.Connected && !host.openedHere) {
-            Hint("${host.name} opened this connection, which can make it slow. If buttons lag, disconnect the phone on that device, then connect from here.")
-        }
         ConnectionButtons(state, allowed, onChoose, onDim, bridge, actions)
-        if (state.controller == ControllerStatus.Ready) {
-            GlassButton("Use on this phone", Modifier.fillMaxWidth(), onClick = actions.useOnPhone)
-        }
     }
 }
 
@@ -220,9 +213,9 @@ private fun ControllerRow(status: ControllerStatus) {
         when (status) {
             ControllerStatus.Ready -> Palette.good to "Connected by USB"
             ControllerStatus.Absent -> Palette.muted to "Plug it into the phone"
-            ControllerStatus.Failed -> Palette.warning to "Could not open it. Unplug it and plug it back in."
+            ControllerStatus.Failed -> Palette.warning to "Could not open it: replug it"
             is ControllerStatus.Unsupported ->
-                Palette.warning to "Wrong mode (${status.id}). Hold View + Menu for 2 s until the light is dark blue, then replug."
+                Palette.warning to "Wrong mode: hold View + Menu until the light is dark blue, then replug"
         }
     StatusRow("Controller", detail, color)
 }
@@ -238,7 +231,12 @@ private fun HostRow(
             !allowed -> Palette.warning to "Needs the Nearby devices permission"
             !state.bluetoothOn -> Palette.warning to "Bluetooth is off"
             !state.hidSupported -> Palette.warning to "This phone cannot act as a Bluetooth gamepad"
-            host is HostStatus.Connected -> Palette.good to "Connected by Bluetooth"
+            host is HostStatus.Connected ->
+                if (host.openedHere) {
+                    Palette.good to "Connected by Bluetooth"
+                } else {
+                    Palette.warning to "Connected. If it lags, disconnect on ${host.name} and connect from here."
+                }
             host is HostStatus.Connecting -> Palette.sky to "Connecting…"
             state.registered -> Palette.muted to "Ready to connect"
             else -> Palette.muted to "Starting Bluetooth…"
@@ -270,21 +268,6 @@ private fun StatusRow(
 }
 
 @Composable
-private fun Hint(text: String) {
-    Text(
-        text,
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Palette.warning.copy(alpha = 0.14f))
-            .padding(12.dp),
-        color = Palette.warning,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-    )
-}
-
-@Composable
 private fun ConnectionButtons(
     state: BridgeState,
     allowed: Boolean,
@@ -295,20 +278,37 @@ private fun ConnectionButtons(
 ) {
     val wide = Modifier.fillMaxWidth()
     val last = state.lastHostName
+    val held = state.controller == ControllerStatus.Ready
     when {
         !allowed -> GlassButton("Open permissions", wide, primary = true, onClick = actions.openPermissions)
         !state.bluetoothOn -> GlassButton("Turn on Bluetooth", wide, primary = true, onClick = actions.enableBluetooth)
         state.host is HostStatus.Connected -> {
-            val ready = state.controller == ControllerStatus.Ready
-            GlassButton("Dim screen and play", wide, primary = true, enabled = ready, onClick = onDim)
-            GlassButton("Disconnect", wide, onClick = bridge::disconnect)
+            GlassButton("Dim screen and play", wide, primary = true, enabled = held, onClick = onDim)
+            SecondaryButtons("Disconnect", true, bridge::disconnect, held, actions.useOnPhone)
         }
-        last == null -> GlassButton("Choose a device", wide, primary = true, enabled = state.registered, onClick = onChoose)
+        last == null -> {
+            GlassButton("Choose a device", wide, primary = true, enabled = state.registered, onClick = onChoose)
+            if (held) GlassButton("Use on this phone", wide, onClick = actions.useOnPhone)
+        }
         else -> {
             val ready = state.registered && state.host == HostStatus.None
             GlassButton("Connect to $last", wide, primary = true, enabled = ready, onClick = bridge::connectLast)
-            GlassButton("Other device", wide, enabled = ready, onClick = onChoose)
+            SecondaryButtons("Other device", ready, onChoose, held, actions.useOnPhone)
         }
+    }
+}
+
+@Composable
+private fun SecondaryButtons(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    controllerHeld: Boolean,
+    onUseOnPhone: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassButton(label, Modifier.weight(2f), enabled = enabled, onClick = onClick)
+        if (controllerHeld) GlassButton("Use on this phone", Modifier.weight(3f), onClick = onUseOnPhone)
     }
 }
 
@@ -449,11 +449,6 @@ private fun DebugPanel(
             Modifier.fillMaxWidth(),
             enabled = connected && !state.delayTestRunning,
             onClick = bridge::runDelayTest,
-        )
-        Text(
-            "The delay test sends 18 seconds of numbered reports for a script on the computer to time.",
-            color = Palette.muted,
-            fontSize = 13.sp,
         )
     }
 }

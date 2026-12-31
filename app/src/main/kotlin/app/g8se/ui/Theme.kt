@@ -106,7 +106,7 @@ fun GlassButton(
             .then(surface)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
-            .padding(PaddingValues(horizontal = 16.dp, vertical = 12.dp)),
+            .padding(PaddingValues(horizontal = 8.dp, vertical = 12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
