@@ -7,26 +7,17 @@ class ReportPump(private val send: (ByteArray) -> Boolean) {
     private var latest = GamepadReport.of()
     private var sent: ByteArray? = null
     private var connected = false
-    private var worker: Thread? = null
 
     fun start() {
-        worker =
-            thread(name = "report-pump") {
-                try {
-                    while (true) {
-                        synchronized(lock) {
-                            while (pending() == null) lock.wait()
-                        }
-                        sendPending()
-                        Thread.sleep(SEND_PERIOD_MS)
-                    }
-                } catch (_: InterruptedException) {
+        thread(name = "report-pump", isDaemon = true) {
+            while (true) {
+                synchronized(lock) {
+                    while (pending() == null) lock.wait()
                 }
+                sendPending()
+                Thread.sleep(SEND_PERIOD_MS)
             }
-    }
-
-    fun stop() {
-        worker?.interrupt()
+        }
     }
 
     fun setConnected(value: Boolean) =

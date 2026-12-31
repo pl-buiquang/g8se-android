@@ -2,6 +2,7 @@ package app.g8se
 
 import android.Manifest.permission.BLUETOOTH_ADVERTISE
 import android.Manifest.permission.BLUETOOTH_CONNECT
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
@@ -27,7 +28,7 @@ import app.g8se.ui.BridgeScreen
 @SuppressLint("MissingPermission")
 class MainActivity : ComponentActivity() {
     private val permissions = arrayOf(BLUETOOTH_CONNECT, BLUETOOTH_ADVERTISE)
-    private val bridge by lazy { Bridge(this) }
+    private val bridge by lazy { (application as BridgeApp).bridge }
     private var allowed by mutableStateOf(false)
 
     private val permissionRequest =
@@ -40,7 +41,6 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsets.Type.systemBars())
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val actions =
             BridgeActions(
                 enableBluetooth = { startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
@@ -57,23 +57,21 @@ class MainActivity : ComponentActivity() {
                 setDimmed = ::setDimmed,
             )
         setContent { BridgeScreen(bridge, allowed, actions) }
-        if (!permissionsGranted()) permissionRequest.launch(permissions)
+        if (!permissionsGranted() || checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED) permissionRequest.launch(permissions + POST_NOTIFICATIONS)
     }
 
     override fun onResume() {
         super.onResume()
         allowed = permissionsGranted()
-        if (allowed) bridge.onVisible()
+        if (allowed) {
+            bridge.onVisible()
+            BridgeService.start(this)
+        }
     }
 
     override fun onStop() {
         super.onStop()
-        bridge.onHidden()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        bridge.close()
+        if (allowed) bridge.onHidden()
     }
 
     private fun permissionsGranted() = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }

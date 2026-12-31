@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +95,8 @@ fun BridgeScreen(
     LaunchedEffect(playable) {
         if (!playable) dimmed = false
     }
+    val view = LocalView.current
+    LaunchedEffect(playable) { view.keepScreenOn = playable }
     if (dimmed && playable) {
         DimScreen(actions.setDimmed) { dimmed = false }
         return@BridgeTheme

@@ -1,7 +1,6 @@
 package app.g8se
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.PendingIntent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothClass
@@ -15,10 +14,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 sealed interface ControllerStatus {
     data object Absent : ControllerStatus
@@ -46,6 +48,7 @@ sealed interface HostStatus {
 }
 
 data class BridgeState(
+    val visible: Boolean = false,
     val bluetoothOn: Boolean = true,
     val hidSupported: Boolean = true,
     val registered: Boolean = false,
@@ -63,7 +66,7 @@ class Counters {
 
 @SuppressLint("MissingPermission")
 class Bridge(
-    private val activity: Activity,
+    private val context: Context,
 ) {
     val log = EventLog()
     val counters = Counters()
@@ -74,9 +77,9 @@ class Bridge(
     private val mutableReport = MutableStateFlow(GamepadReport.of())
     val report: StateFlow<ByteArray> = mutableReport
 
-    private val adapter: BluetoothAdapter = activity.getSystemService(BluetoothManager::class.java).adapter
-    private val usbManager = activity.getSystemService(UsbManager::class.java)
-    private val preferences = activity.getSharedPreferences("bridge", Context.MODE_PRIVATE)
+    private val adapter: BluetoothAdapter = context.getSystemService(BluetoothManager::class.java).adapter
+    private val usbManager = context.getSystemService(UsbManager::class.java)
+    private val preferences = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
 
     @Volatile
     private var hid: BluetoothHidDevice? = null
@@ -88,7 +91,9 @@ class Bridge(
     private var testButtons = 0
     private var requested: BluetoothDevice? = null
     private var proxyRequested = false
-    private var visible = false
+
+    @Volatile
+    private var lastInputAt = 0L
     private var askedFor: String? = null
     private var lastButtons = 0
 
@@ -154,15 +159,15 @@ class Bridge(
     init {
         val filter = IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED)
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
-        activity.registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        context.registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         pump.start()
     }
 
     fun onVisible() {
-        visible = true
-        mutableState.update { it.copy(bluetoothOn = adapter.isEnabled, lastHostName = lastHost()?.name) }
+        lastInputAt = SystemClock.elapsedRealtime()
+        mutableState.update { it.copy(visible = true, bluetoothOn = adapter.isEnabled, lastHostName = lastHost()?.name) }
         if (!proxyRequested && adapter.isEnabled) {
-            proxyRequested = adapter.getProfileProxy(activity, profileListener, BluetoothProfile.HID_DEVICE)
+            proxyRequested = adapter.getProfileProxy(context, profileListener, BluetoothProfile.HID_DEVICE)
             mutableState.update { it.copy(hidSupported = proxyRequested) }
         }
         register()
@@ -170,21 +175,20 @@ class Bridge(
     }
 
     fun onHidden() {
-        visible = false
-        if (mutableState.value.registered) {
-            hid?.unregisterApp()
-            forgetHost()
-            mutableState.update { it.copy(registered = false) }
-            log.info("App hidden: gamepad stopped")
-        }
+        mutableState.update { it.copy(visible = false) }
+        log.debug("App in the background")
     }
 
-    fun close() {
-        activity.unregisterReceiver(usbReceiver)
+    fun stop() {
         controller.close()
-        pump.stop()
-        hid?.let { adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, it) }
+        submit(GamepadReport.of())
+        if (mutableState.value.registered) hid?.unregisterApp()
+        forgetHost()
+        mutableState.update { it.copy(registered = false, controller = ControllerStatus.Absent) }
+        log.info("Bridge stopped")
     }
+
+    fun idleTime(): Duration = (SystemClock.elapsedRealtime() - lastInputAt).milliseconds
 
     fun pairedDevices(): List<BluetoothDevice> =
         adapter.bondedDevices.sortedWith(
@@ -220,11 +224,12 @@ class Bridge(
     fun runDelayTest() {
         val device = host ?: return
         mutableState.update { it.copy(delayTestRunning = true) }
+        val usbReports = counters.usbReports.get()
         log.info("Delay test started")
         DelayTest.run(
             onDone = {
                 mutableState.update { it.copy(delayTestRunning = false) }
-                log.info("Delay test finished")
+                log.info("Delay test finished: ${counters.usbReports.get() - usbReports} USB reports meanwhile")
             },
         ) { hid?.sendReport(device, GamepadReport.ID, it) == true }
     }
@@ -236,7 +241,7 @@ class Bridge(
 
     private fun register() {
         val proxy = hid ?: return
-        if (mutableState.value.registered || !visible) return
+        if (mutableState.value.registered || !mutableState.value.visible) return
         val sdp =
             BluetoothHidDeviceAppSdpSettings(
                 "G8 SE Bridge",
@@ -245,7 +250,7 @@ class Bridge(
                 BluetoothHidDevice.SUBCLASS2_GAMEPAD,
                 GamepadReport.descriptor,
             )
-        if (!proxy.registerApp(sdp, null, null, activity.mainExecutor, hidCallback)) {
+        if (!proxy.registerApp(sdp, null, null, context.mainExecutor, hidCallback)) {
             log.warning("Gamepad registration refused")
         }
     }
@@ -298,10 +303,10 @@ class Bridge(
             setController(if (controller.open(device)) ControllerStatus.Ready else ControllerStatus.Failed)
         } else if (askPermission && askedFor != device.deviceName) {
             askedFor = device.deviceName
-            val answer = Intent("app.g8se.USB_PERMISSION").setPackage(activity.packageName)
+            val answer = Intent("app.g8se.USB_PERMISSION").setPackage(context.packageName)
             usbManager.requestPermission(
                 device,
-                PendingIntent.getBroadcast(activity, 0, answer, PendingIntent.FLAG_IMMUTABLE),
+                PendingIntent.getBroadcast(context, 0, answer, PendingIntent.FLAG_IMMUTABLE),
             )
         }
     }
@@ -339,6 +344,7 @@ class Bridge(
             val pressed = GamepadButton.entries.filter(state::isPressed).joinToString(" ") { it.label }
             log.debug("Buttons 0x%04x %s".format(state.buttons, pressed).trim())
         }
+        if (!payload.contentEquals(mutableReport.value)) lastInputAt = SystemClock.elapsedRealtime()
         mutableReport.value = payload
         pump.submit(payload)
     }

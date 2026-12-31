@@ -12,10 +12,15 @@ class UsbGamepad(
     private val onReport: (id: Int, payload: ByteArray) -> Unit,
     private val onClosed: () -> Unit,
 ) {
-    @Volatile
-    private var running = false
+    private class Session {
+        @Volatile
+        var active = true
+    }
 
-    val isOpen get() = running
+    @Volatile
+    private var session: Session? = null
+
+    val isOpen get() = session != null
 
     fun open(device: UsbDevice): Boolean {
         val connection = manager.openDevice(device) ?: return false
@@ -26,11 +31,12 @@ class UsbGamepad(
             connection.close()
             return false
         }
-        running = true
+        val current = Session()
+        session = current
         thread(name = "usb-gamepad") {
             val buffer = ByteBuffer.allocate(input.maxPacketSize)
             var queued = false
-            while (running) {
+            while (current.active) {
                 if (!queued) {
                     buffer.clear()
                     if (!request.queue(buffer)) break
@@ -43,20 +49,23 @@ class UsbGamepad(
                 }
                 queued = false
                 buffer.flip()
-                if (!buffer.hasRemaining()) continue
+                if (!buffer.hasRemaining() || !current.active) continue
                 val id = buffer.get().toInt()
                 onReport(id, ByteArray(buffer.remaining()).also(buffer::get))
             }
-            running = false
             request.close()
             connection.close()
-            onClosed()
+            if (current.active) {
+                session = null
+                onClosed()
+            }
         }
         return true
     }
 
     fun close() {
-        running = false
+        session?.active = false
+        session = null
     }
 
     companion object {
