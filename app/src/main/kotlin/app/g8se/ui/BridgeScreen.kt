@@ -68,6 +68,7 @@ class BridgeActions(
     val makeVisible: () -> Unit,
     val openPermissions: () -> Unit,
     val shareLog: () -> Unit,
+    val setDimmed: (Boolean) -> Unit,
 )
 
 private enum class Tab(
@@ -88,10 +89,19 @@ fun BridgeScreen(
     var debug by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(Tab.CONTROLLER) }
     var choosing by remember { mutableStateOf(false) }
+    var dimmed by remember { mutableStateOf(false) }
+    val playable = state.host is HostStatus.Connected && state.controller == ControllerStatus.Ready
+    LaunchedEffect(playable) {
+        if (!playable) dimmed = false
+    }
+    if (dimmed && playable) {
+        DimScreen(actions.setDimmed) { dimmed = false }
+        return@BridgeTheme
+    }
     val tab = if (selected == Tab.DEBUG && !debug) Tab.CONTROLLER else selected
 
     val connection: @Composable (Modifier) -> Unit = { modifier ->
-        ConnectionPanel(state, allowed, debug, { debug = it }, { choosing = true }, bridge, actions, modifier)
+        ConnectionPanel(state, allowed, debug, { debug = it }, { choosing = true }, { dimmed = true }, bridge, actions, modifier)
     }
     val details: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier, Arrangement.spacedBy(12.dp)) {
@@ -137,6 +147,7 @@ private fun ConnectionPanel(
     debug: Boolean,
     onDebugChange: (Boolean) -> Unit,
     onChoose: () -> Unit,
+    onDim: () -> Unit,
     bridge: Bridge,
     actions: BridgeActions,
     modifier: Modifier,
@@ -176,7 +187,7 @@ private fun ConnectionPanel(
         if (host is HostStatus.Connected && !host.openedHere) {
             Hint("${host.name} opened this connection, which can make it slow. If buttons lag, disconnect the phone on that device, then connect from here.")
         }
-        ConnectionButtons(state, allowed, onChoose, bridge, actions)
+        ConnectionButtons(state, allowed, onChoose, onDim, bridge, actions)
     }
 }
 
@@ -255,6 +266,7 @@ private fun ConnectionButtons(
     state: BridgeState,
     allowed: Boolean,
     onChoose: () -> Unit,
+    onDim: () -> Unit,
     bridge: Bridge,
     actions: BridgeActions,
 ) {
@@ -263,7 +275,11 @@ private fun ConnectionButtons(
     when {
         !allowed -> GlassButton("Open permissions", wide, primary = true, onClick = actions.openPermissions)
         !state.bluetoothOn -> GlassButton("Turn on Bluetooth", wide, primary = true, onClick = actions.enableBluetooth)
-        state.host is HostStatus.Connected -> GlassButton("Disconnect", wide, onClick = bridge::disconnect)
+        state.host is HostStatus.Connected -> {
+            val ready = state.controller == ControllerStatus.Ready
+            GlassButton("Dim screen and play", wide, primary = true, enabled = ready, onClick = onDim)
+            GlassButton("Disconnect", wide, onClick = bridge::disconnect)
+        }
         last == null -> GlassButton("Choose a device", wide, primary = true, enabled = state.registered, onClick = onChoose)
         else -> {
             val ready = state.registered && state.host == HostStatus.None

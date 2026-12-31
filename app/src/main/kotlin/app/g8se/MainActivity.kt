@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 shareLog = ::shareLog,
+                setDimmed = ::setDimmed,
             )
         setContent { BridgeScreen(bridge, allowed, actions) }
         if (!permissionsGranted()) permissionRequest.launch(permissions)
@@ -77,9 +78,20 @@ class MainActivity : ComponentActivity() {
 
     private fun permissionsGranted() = permissions.all { checkSelfPermission(it) == PERMISSION_GRANTED }
 
+    private fun setDimmed(dimmed: Boolean) {
+        window.attributes =
+            window.attributes.apply {
+                screenBrightness = if (dimmed) DIMMED_BRIGHTNESS else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+    }
+
     private fun shareLog() {
         val text = bridge.log.entries.value.joinToString("\n")
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         startActivity(Intent.createChooser(send, null))
+    }
+
+    private companion object {
+        const val DIMMED_BRIGHTNESS = 0.01f
     }
 }
